@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Roles - AuthJS</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<script src="/js/auth.js"></script>
+<script src="/js/api.js"></script>
+<script>auth.requireAuth();</script>
+
+<div class="app-layout">
+  <!-- Nav -->
+  <nav class="app-nav">
+    <div class="app-nav-inner">
+      <a href="/dashboard.html" class="brand">AuthJS</a>
+      <div class="nav-links">
+        <a href="/dashboard.html" class="nav-link">Profile</a>
+        <a href="/users.html" class="nav-link">Users</a>
+        <a href="/roles.html" class="nav-link active">Roles</a>
+        <a href="/settings.html" class="nav-link">Settings</a>
+      </div>
+      <div class="nav-right">
+        <span class="user-chip" id="nav-user-name"></span>
+        <button id="logout-btn" class="btn btn-outline btn-sm">Logout</button>
+      </div>
+    </div>
+  </nav>
+
+  <main class="app-content">
+    <div id="alert-box"></div>
+
+    <div class="card">
+      <div class="card-header">
+        <h2>Roles</h2>
+        <button class="btn btn-primary btn-sm" id="create-btn">+ New Role</button>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Slug</th>
+              <th>Description</th>
+              <th>Permissions</th>
+            </tr>
+          </thead>
+          <tbody id="roles-body">
+            <tr><td colspan="4" class="text-center text-muted" style="padding:32px;">Loading...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- Create Role Modal -->
+<div class="modal-backdrop hidden" id="role-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>New Role</h3>
+      <button class="modal-close" id="modal-close">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div id="modal-alert-box"></div>
+      <form id="role-form" novalidate>
+        <div class="form-group">
+          <label for="r-name">Role Name</label>
+          <input type="text" id="r-name" class="form-control" placeholder="e.g. Editor">
+          <div class="field-error hidden" id="r-name-error"></div>
+        </div>
+
+        <div class="form-group">
+          <label for="r-slug">Slug</label>
+          <input type="text" id="r-slug" class="form-control" placeholder="e.g. editor">
+          <div class="text-sm text-muted mt-1">Lowercase, hyphens only. Auto-filled from name.</div>
+          <div class="field-error hidden" id="r-slug-error"></div>
+        </div>
+
+        <div class="form-group">
+          <label for="r-description">Description <span class="text-muted" style="font-weight:400;">(optional)</span></label>
+          <input type="text" id="r-description" class="form-control" placeholder="What this role can do">
+          <div class="field-error hidden" id="r-description-error"></div>
+        </div>
+
+        <div class="form-group">
+          <label>Permissions</label>
+          <p class="text-sm text-muted" style="margin-bottom:8px;">
+            Enter module:permission pairs (e.g. <code>users.view</code>, <code>users.create</code>).
+          </p>
+          <div id="perm-list"></div>
+          <button type="button" class="btn btn-outline btn-sm mt-2" id="add-perm-btn">+ Add Permission</button>
+        </div>
+      </form>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" id="modal-cancel">Cancel</button>
+      <button class="btn btn-primary" id="modal-save">Create Role</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  /* ---- Nav ---- */
+  const cachedUser = auth.getUser();
+  if (cachedUser) document.getElementById('nav-user-name').textContent = cachedUser.name;
+
+  document.getElementById('logout-btn').addEventListener('click', async function() {
+    this.disabled = true;
+    await api.logout();
+    auth.clear();
+    window.location.replace('/login.html');
+  });
+
+  /* ---- Load Roles ---- */
+  async function loadRoles() {
+    const tbody    = document.getElementById('roles-body');
+    const alertBox = document.getElementById('alert-box');
+
+    const result = await api.getRoles();
+
+    if (!result || !result.ok) {
+      const d = result && result.data;
+      if (result && result.status === 403) {
+        tbody.innerHTML = '<tr><td colspan="4"><div class="empty-state"><p>You do not have permission to view roles.</p></div></td></tr>';
+      } else {
+        showAlert(alertBox, 'error', (d && d.message) || 'Failed to load roles.');
+        tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted" style="padding:24px;">Failed to load.</td></tr>';
+      }
+      return;
+    }
+
+    const d     = result.data.data ?? result.data;
+    const roles = Array.isArray(d) ? d : (d.roles || []);
+
+    if (!roles.length) {
+      tbody.innerHTML = '<tr><td colspan="4"><div class="empty-state"><p>No roles found.</p></div></td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = roles.map(function(role) {
+      const perms = buildPermsBadges(role.rolePermissions || role.permissions || []);
+      return '<tr>' +
+        '<td class="font-semibold">' + escHtml(role.name) + '</td>' +
+        '<td><code style="font-size:13px;background:var(--bg);padding:2px 6px;border-radius:4px;">' + escHtml(role.slug) + '</code></td>' +
+        '<td class="text-muted">' + escHtml(role.description || '--') + '</td>' +
+        '<td>' + perms + '</td>' +
+        '</tr>';
+    }).join('');
+  }
+
+  function buildPermsBadges(permissionsRaw) {
+    if (!permissionsRaw || !permissionsRaw.length) return '<span class="text-muted">--</span>';
+
+    const all = [];
+    permissionsRaw.forEach(function(rp) {
+      const p = typeof rp.permissions === 'string' ? JSON.parse(rp.permissions) : (rp.permissions || rp);
+      if (p && typeof p === 'object') {
+        Object.entries(p).forEach(function(entry) {
+          const slugs = entry[1];
+          if (Array.isArray(slugs)) {
+            slugs.forEach(function(s) { all.push(s); });
+          }
+        });
+      }
+    });
+
+    if (!all.length) return '<span class="text-muted">--</span>';
+
+    return all.slice(0, 6).map(function(s) {
+      return '<span class="badge badge-muted" style="margin:2px;">' + escHtml(s) + '</span>';
+    }).join('') + (all.length > 6 ? ' <span class="text-muted text-sm">+' + (all.length - 6) + ' more</span>' : '');
+  }
+
+  /* ---- Permission input rows ---- */
+  function addPermRow(value) {
+    const list = document.getElementById('perm-list');
+    const row  = document.createElement('div');
+    row.className = 'flex gap-2 mb-2 items-center';
+    row.innerHTML =
+      '<input type="text" class="form-control perm-input" placeholder="e.g. users.view" value="' + escHtml(value || '') + '">' +
+      '<button type="button" class="btn btn-ghost btn-sm remove-perm" title="Remove">&times;</button>';
+    row.querySelector('.remove-perm').addEventListener('click', function() { row.remove(); });
+    list.appendChild(row);
+  }
+
+  document.getElementById('add-perm-btn').addEventListener('click', function() { addPermRow(''); });
+
+  /* ---- Auto-slug from name ---- */
+  document.getElementById('r-name').addEventListener('input', function() {
+    document.getElementById('r-slug').value = this.value
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '');
+  });
+
+  /* ---- Create Modal ---- */
+  document.getElementById('create-btn').addEventListener('click', function() {
+    document.getElementById('r-name').value  = '';
+    document.getElementById('r-slug').value  = '';
+    document.getElementById('r-description').value = '';
+    document.getElementById('perm-list').innerHTML = '';
+    addPermRow('');
+    clearModalErrors();
+    clearAlert(document.getElementById('modal-alert-box'));
+    document.getElementById('role-modal').classList.remove('hidden');
+  });
+
+  function closeModal() {
+    document.getElementById('role-modal').classList.add('hidden');
+  }
+
+  document.getElementById('modal-close').addEventListener('click', closeModal);
+  document.getElementById('modal-cancel').addEventListener('click', closeModal);
+
+  document.getElementById('modal-save').addEventListener('click', async function() {
+    clearModalErrors();
+    clearAlert(document.getElementById('modal-alert-box'));
+
+    const name        = document.getElementById('r-name').value.trim();
+    const slug        = document.getElementById('r-slug').value.trim();
+    const description = document.getElementById('r-description').value.trim();
+
+    // Build permissions object: { module: [slugs] }
+    const permInputs = Array.from(document.querySelectorAll('.perm-input'))
+      .map(function(el) { return el.value.trim(); })
+      .filter(Boolean);
+
+    const permissionsObj = {};
+    permInputs.forEach(function(perm) {
+      const parts = perm.split('.');
+      if (parts.length >= 2) {
+        const mod  = parts[0];
+        const slug = parts.slice(1).join('.');
+        if (!permissionsObj[mod]) permissionsObj[mod] = [];
+        permissionsObj[mod].push(slug);
+      }
+    });
+
+    setLoading(this, true);
+    const result = await api.createRole({
+      name,
+      slug,
+      description: description || undefined,
+      permissions: permissionsObj,
+    });
+    setLoading(this, false);
+
+    if (!result) return;
+
+    if (!result.ok) {
+      const d = result.data;
+      if (result.status === 422 && d && d.errors) {
+        applyModalErrors(d.errors);
+      } else {
+        showAlert(document.getElementById('modal-alert-box'), 'error', (d && d.message) || 'Failed to create role.');
+      }
+      return;
+    }
+
+    closeModal();
+    loadRoles();
+    showAlert(document.getElementById('alert-box'), 'success', 'Role created successfully.');
+  });
+
+  function clearModalErrors() {
+    document.querySelectorAll('#role-modal .field-error').forEach(function(el) {
+      el.textContent = '';
+      el.classList.add('hidden');
+    });
+    document.querySelectorAll('#role-modal .form-control').forEach(function(el) {
+      el.classList.remove('is-error');
+    });
+  }
+
+  function applyModalErrors(errors) {
+    const fieldMap = { name: 'r-name', slug: 'r-slug', description: 'r-description' };
+    for (const field in errors) {
+      const inputId = fieldMap[field] || field;
+      const input   = document.getElementById(inputId);
+      const errEl   = document.getElementById(inputId + '-error');
+      if (input)  input.classList.add('is-error');
+      if (errEl) { errEl.textContent = errors[field][0]; errEl.classList.remove('hidden'); }
+    }
+  }
+
+  /* ---- Init ---- */
+  loadRoles();
+</script>
+</body>
+</html>

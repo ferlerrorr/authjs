@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Users - AuthJS</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<script src="/js/auth.js"></script>
+<script src="/js/api.js"></script>
+<script>auth.requireAuth();</script>
+
+<div class="app-layout">
+  <!-- Nav -->
+  <nav class="app-nav">
+    <div class="app-nav-inner">
+      <a href="/dashboard.html" class="brand">AuthJS</a>
+      <div class="nav-links">
+        <a href="/dashboard.html" class="nav-link">Profile</a>
+        <a href="/users.html" class="nav-link active">Users</a>
+        <a href="/roles.html" class="nav-link">Roles</a>
+        <a href="/settings.html" class="nav-link">Settings</a>
+      </div>
+      <div class="nav-right">
+        <span class="user-chip" id="nav-user-name"></span>
+        <button id="logout-btn" class="btn btn-outline btn-sm">Logout</button>
+      </div>
+    </div>
+  </nav>
+
+  <main class="app-content">
+    <div id="alert-box"></div>
+
+    <div class="card">
+      <div class="card-header">
+        <h2>Users</h2>
+        <div class="flex gap-2">
+          <div class="search-bar">
+            <input type="text" id="search-input" class="form-control" placeholder="Search name or email...">
+            <button class="btn btn-outline btn-sm" id="search-btn">Search</button>
+          </div>
+          <button class="btn btn-primary btn-sm" id="create-btn">+ New User</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table id="users-table">
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Email</th>
+              <th>Verified</th>
+              <th>Roles</th>
+              <th>Created</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="users-body">
+            <tr><td colspan="6" class="text-center text-muted" style="padding:32px;">
+              Loading...
+            </td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="pagination" id="pagination"></div>
+    </div>
+  </main>
+</div>
+
+<!-- Create / Edit User Modal -->
+<div class="modal-backdrop hidden" id="user-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 id="modal-title">New User</h3>
+      <button class="modal-close" id="modal-close">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div id="modal-alert-box"></div>
+      <form id="user-form" novalidate>
+        <input type="hidden" id="user-id">
+
+        <div class="form-group">
+          <label for="u-name">Full Name</label>
+          <input type="text" id="u-name" class="form-control" placeholder="John Doe">
+          <div class="field-error hidden" id="u-name-error"></div>
+        </div>
+
+        <div class="form-group">
+          <label for="u-email">Email</label>
+          <input type="email" id="u-email" class="form-control" placeholder="you@example.com">
+          <div class="field-error hidden" id="u-email-error"></div>
+        </div>
+
+        <div class="form-group">
+          <label for="u-password">
+            Password
+            <span id="pwd-hint" class="text-muted" style="font-weight:400;font-size:12px;"></span>
+          </label>
+          <input type="password" id="u-password" class="form-control" placeholder="••••••••">
+          <div class="field-error hidden" id="u-password-error"></div>
+        </div>
+
+        <div class="form-group">
+          <label>Roles</label>
+          <div id="roles-checkboxes" class="text-muted text-sm">Loading roles...</div>
+          <div class="field-error hidden" id="roles-error"></div>
+        </div>
+      </form>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" id="modal-cancel">Cancel</button>
+      <button class="btn btn-primary" id="modal-save">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- Confirm Delete Modal -->
+<div class="modal-backdrop hidden" id="delete-modal">
+  <div class="modal" style="max-width:380px;">
+    <div class="modal-header">
+      <h3>Delete User</h3>
+      <button class="modal-close" id="delete-modal-close">&times;</button>
+    </div>
+    <div class="modal-body">
+      <p>Are you sure you want to delete <strong id="delete-user-name"></strong>? This action cannot be undone.</p>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" id="delete-cancel">Cancel</button>
+      <button class="btn btn-danger" id="delete-confirm">Delete</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  /* ---- State ---- */
+  let currentPage = 1;
+  let currentSearch = '';
+  let allRoles = [];
+  let editingUserId = null;
+  let deletingUserId = null;
+
+  /* ---- Nav ---- */
+  const cachedUser = auth.getUser();
+  if (cachedUser) document.getElementById('nav-user-name').textContent = cachedUser.name;
+
+  document.getElementById('logout-btn').addEventListener('click', async function() {
+    this.disabled = true;
+    await api.logout();
+    auth.clear();
+    window.location.replace('/login.html');
+  });
+
+  /* ---- Load roles for form ---- */
+  async function loadRoles() {
+    const result = await api.getRoles();
+    if (result && result.ok) {
+      const d = result.data.data ?? result.data;
+      allRoles = Array.isArray(d) ? d : (d.roles || []);
+    }
+    renderRolesCheckboxes([]);
+  }
+
+  function renderRolesCheckboxes(selectedIds) {
+    const container = document.getElementById('roles-checkboxes');
+    if (!allRoles.length) {
+      container.innerHTML = '<span class="text-muted">No roles available</span>';
+      return;
+    }
+    container.innerHTML = allRoles.map(function(role) {
+      const checked = selectedIds.includes(String(role.id)) ? 'checked' : '';
+      return '<label style="display:flex;align-items:center;gap:8px;margin-bottom:6px;font-weight:400;font-size:14px;">' +
+        '<input type="checkbox" class="role-check" value="' + escHtml(String(role.id)) + '" ' + checked + '>' +
+        escHtml(role.name) +
+        '</label>';
+    }).join('');
+  }
+
+  /* ---- Load Users ---- */
+  async function loadUsers(page, search) {
+    const tbody    = document.getElementById('users-body');
+    const alertBox = document.getElementById('alert-box');
+    tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted" style="padding:32px;"><span class="spinner"></span></td></tr>';
+
+    const params = { page: page, per_page: 15 };
+    if (search) params.search = search;
+
+    const result = await api.getUsers(params);
+
+    if (!result || !result.ok) {
+      const d = result && result.data;
+      if (result && result.status === 403) {
+        tbody.innerHTML = '<tr><td colspan="6"><div class="empty-state"><p>You do not have permission to view users.</p></div></td></tr>';
+      } else {
+        showAlert(alertBox, 'error', (d && d.message) || 'Failed to load users.');
+        tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted" style="padding:24px;">Failed to load.</td></tr>';
+      }
+      document.getElementById('pagination').innerHTML = '';
+      return;
+    }
+
+    const d    = result.data.data ?? result.data;
+    const users = d.users || [];
+    const pag   = d.pagination || {};
+
+    if (!users.length) {
+      tbody.innerHTML = '<tr><td colspan="6"><div class="empty-state"><p>No users found.</p></div></td></tr>';
+    } else {
+      tbody.innerHTML = users.map(function(u) {
+        const verified = u.emailVerifiedAt
+          ? '<span class="badge badge-success">Yes</span>'
+          : '<span class="badge badge-warning">No</span>';
+        const roles = (u.roles || []).map(function(r) {
+          return '<span class="badge badge-primary" style="margin-right:2px;">' + escHtml(r.name) + '</span>';
+        }).join('') || '<span class="text-muted">--</span>';
+        return '<tr>' +
+          '<td>' + escHtml(u.name) + '</td>' +
+          '<td>' + escHtml(u.email) + '</td>' +
+          '<td>' + verified + '</td>' +
+          '<td>' + roles + '</td>' +
+          '<td>' + formatDate(u.createdAt) + '</td>' +
+          '<td style="text-align:right;">' +
+            '<button class="btn btn-outline btn-sm" onclick="openEdit(\'' + escHtml(String(u.id)) + '\')">Edit</button> ' +
+            '<button class="btn btn-danger btn-sm" onclick="openDelete(\'' + escHtml(String(u.id)) + '\',\'' + escHtml(u.name) + '\')">Delete</button>' +
+          '</td>' +
+        '</tr>';
+      }).join('');
+    }
+
+    renderPagination(pag);
+  }
+
+  function renderPagination(pag) {
+    const el = document.getElementById('pagination');
+    if (!pag.total) { el.innerHTML = ''; return; }
+
+    const info = '<span class="page-info">Showing page ' + pag.currentPage + ' of ' + pag.lastPage + ' (' + pag.total + ' total)</span>';
+
+    const prevDis = pag.currentPage <= 1 ? 'disabled' : '';
+    const nextDis = pag.currentPage >= pag.lastPage ? 'disabled' : '';
+
+    el.innerHTML = info +
+      '<button class="page-btn" ' + prevDis + ' onclick="goPage(' + (pag.currentPage - 1) + ')">&laquo; Prev</button>' +
+      '<button class="page-btn" ' + nextDis + ' onclick="goPage(' + (pag.currentPage + 1) + ')">Next &raquo;</button>';
+  }
+
+  function goPage(p) {
+    currentPage = p;
+    loadUsers(currentPage, currentSearch);
+  }
+
+  /* ---- Search ---- */
+  document.getElementById('search-btn').addEventListener('click', function() {
+    currentSearch = document.getElementById('search-input').value.trim();
+    currentPage   = 1;
+    loadUsers(currentPage, currentSearch);
+  });
+
+  document.getElementById('search-input').addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') document.getElementById('search-btn').click();
+  });
+
+  /* ---- Create Modal ---- */
+  document.getElementById('create-btn').addEventListener('click', function() {
+    openCreate();
+  });
+
+  function openCreate() {
+    editingUserId = null;
+    document.getElementById('modal-title').textContent = 'New User';
+    document.getElementById('user-id').value   = '';
+    document.getElementById('u-name').value    = '';
+    document.getElementById('u-email').value   = '';
+    document.getElementById('u-password').value = '';
+    document.getElementById('u-password').required = true;
+    document.getElementById('pwd-hint').textContent = '';
+    clearModalErrors();
+    renderRolesCheckboxes([]);
+    clearAlert(document.getElementById('modal-alert-box'));
+    document.getElementById('user-modal').classList.remove('hidden');
+  }
+
+  async function openEdit(userId) {
+    editingUserId = userId;
+    document.getElementById('modal-title').textContent = 'Edit User';
+    document.getElementById('user-id').value = userId;
+    document.getElementById('u-password').required = false;
+    document.getElementById('pwd-hint').textContent = '(leave blank to keep current)';
+    clearModalErrors();
+    clearAlert(document.getElementById('modal-alert-box'));
+
+    // Fetch user details
+    const result = await api.getUser(userId);
+    if (!result || !result.ok) {
+      showAlert(document.getElementById('alert-box'), 'error', 'Failed to load user details.');
+      return;
+    }
+    const d = result.data.data ?? result.data;
+    const user = d;
+
+    document.getElementById('u-name').value  = user.name;
+    document.getElementById('u-email').value = user.email;
+    document.getElementById('u-password').value = '';
+
+    // Get role IDs from user's role names by matching against allRoles
+    const userRoleNames = user.roles || [];
+    const selectedIds   = allRoles
+      .filter(function(r) { return userRoleNames.includes(r.name); })
+      .map(function(r) { return String(r.id); });
+
+    renderRolesCheckboxes(selectedIds);
+    document.getElementById('user-modal').classList.remove('hidden');
+  }
+
+  function closeUserModal() {
+    document.getElementById('user-modal').classList.add('hidden');
+    editingUserId = null;
+  }
+
+  document.getElementById('modal-close').addEventListener('click', closeUserModal);
+  document.getElementById('modal-cancel').addEventListener('click', closeUserModal);
+
+  document.getElementById('modal-save').addEventListener('click', async function() {
+    clearModalErrors();
+    clearAlert(document.getElementById('modal-alert-box'));
+
+    const name     = document.getElementById('u-name').value.trim();
+    const email    = document.getElementById('u-email').value.trim();
+    const password = document.getElementById('u-password').value;
+    const roleIds  = Array.from(document.querySelectorAll('.role-check:checked'))
+                         .map(function(cb) { return cb.value; });
+
+    setLoading(this, true);
+    let result;
+
+    if (editingUserId) {
+      const body = { name, email, role_ids: roleIds };
+      if (password) body.password = password;
+      result = await api.updateUser(editingUserId, body);
+    } else {
+      result = await api.createUser({ name, email, password, role_ids: roleIds });
+    }
+
+    setLoading(this, false);
+
+    if (!result) return;
+
+    if (!result.ok) {
+      const d = result.data;
+      if (result.status === 422 && d && d.errors) {
+        applyModalErrors(d.errors);
+      } else {
+        showAlert(document.getElementById('modal-alert-box'), 'error', (d && d.message) || 'Save failed.');
+      }
+      return;
+    }
+
+    closeUserModal();
+    loadUsers(currentPage, currentSearch);
+    showAlert(document.getElementById('alert-box'), 'success',
+      editingUserId ? 'User updated successfully.' : 'User created successfully.');
+  });
+
+  /* ---- Delete Modal ---- */
+  function openDelete(userId, userName) {
+    deletingUserId = userId;
+    document.getElementById('delete-user-name').textContent = userName;
+    document.getElementById('delete-modal').classList.remove('hidden');
+  }
+
+  function closeDeleteModal() {
+    document.getElementById('delete-modal').classList.add('hidden');
+    deletingUserId = null;
+  }
+
+  document.getElementById('delete-modal-close').addEventListener('click', closeDeleteModal);
+  document.getElementById('delete-cancel').addEventListener('click', closeDeleteModal);
+
+  document.getElementById('delete-confirm').addEventListener('click', async function() {
+    if (!deletingUserId) return;
+    setLoading(this, true);
+    const result = await api.deleteUser(deletingUserId);
+    setLoading(this, false);
+
+    if (!result || !result.ok) {
+      const d = result && result.data;
+      closeDeleteModal();
+      showAlert(document.getElementById('alert-box'), 'error', (d && d.message) || 'Delete failed.');
+      return;
+    }
+
+    closeDeleteModal();
+    loadUsers(currentPage, currentSearch);
+    showAlert(document.getElementById('alert-box'), 'success', 'User deleted successfully.');
+  });
+
+  /* ---- Error helpers ---- */
+  function clearModalErrors() {
+    document.querySelectorAll('#user-modal .field-error').forEach(function(el) {
+      el.textContent = '';
+      el.classList.add('hidden');
+    });
+    document.querySelectorAll('#user-modal .form-control').forEach(function(el) {
+      el.classList.remove('is-error');
+    });
+  }
+
+  function applyModalErrors(errors) {
+    const fieldMap = { name: 'u-name', email: 'u-email', password: 'u-password' };
+    for (const field in errors) {
+      const inputId = fieldMap[field] || field;
+      const input   = document.getElementById(inputId);
+      const errEl   = document.getElementById(inputId + '-error');
+      if (input)  input.classList.add('is-error');
+      if (errEl) { errEl.textContent = errors[field][0]; errEl.classList.remove('hidden'); }
+    }
+  }
+
+  /* ---- Init ---- */
+  loadRoles();
+  loadUsers(currentPage, currentSearch);
+</script>
+</body>
+</html>

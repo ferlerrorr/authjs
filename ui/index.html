@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AuthJS UI</title>
+</head>
+<body>
+<script>
+  // OAuth callback: backend redirects to FRONTEND_URL?access_token=...&refresh_token=...
+  const params = new URLSearchParams(window.location.search);
+  const accessToken  = params.get('access_token');
+  const refreshToken = params.get('refresh_token');
+
+  if (accessToken && refreshToken) {
+    // Store tokens from OAuth provider callback
+    localStorage.setItem('access_token',  accessToken);
+    localStorage.setItem('refresh_token', refreshToken);
+
+    // Fetch user info to obtain user id for refresh calls
+    fetch('http://localhost:3000/api/user', {
+      headers: { 'Authorization': 'Bearer ' + accessToken }
+    })
+    .then(function(res) { return res.json(); })
+    .then(function(json) {
+      const user = json.data ?? json;
+      if (user && user.id) {
+        localStorage.setItem('user_id', String(user.id));
+        localStorage.setItem('user',    JSON.stringify(user));
+      }
+    })
+    .catch(function() { /* non-fatal: user id will be fetched on dashboard */ })
+    .finally(function() {
+      window.location.replace('/dashboard.html');
+    });
+  } else if (localStorage.getItem('access_token')) {
+    window.location.replace('/dashboard.html');
+  } else {
+    window.location.replace('/login.html');
+  }
+</script>
+</body>
+</html>

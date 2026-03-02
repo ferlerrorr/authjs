@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SMTP Settings - AuthJS</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .preset-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+    .preset-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      padding: 14px 10px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--card);
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text);
+      transition: border-color .15s, background .15s;
+    }
+    .preset-btn:hover { border-color: var(--primary); background: var(--primary-light); color: var(--primary); }
+    .preset-btn svg  { width: 28px; height: 28px; }
+    .info-box {
+      background: var(--primary-light);
+      border: 1px solid #c7d2fe;
+      border-radius: var(--radius-sm);
+      padding: 12px 16px;
+      font-size: 13px;
+      color: #3730a3;
+      margin-bottom: 20px;
+    }
+    .info-box strong { display: block; margin-bottom: 4px; }
+    .info-box a { color: #4f46e5; }
+  </style>
+</head>
+<body>
+<script src="/js/auth.js"></script>
+<script src="/js/api.js"></script>
+<script>auth.requireAuth();</script>
+
+<div class="app-layout">
+  <!-- Nav -->
+  <nav class="app-nav">
+    <div class="app-nav-inner">
+      <a href="/dashboard.html" class="brand">AuthJS</a>
+      <div class="nav-links">
+        <a href="/dashboard.html" class="nav-link">Profile</a>
+        <a href="/users.html" class="nav-link">Users</a>
+        <a href="/roles.html" class="nav-link">Roles</a>
+        <a href="/settings.html" class="nav-link active">Settings</a>
+      </div>
+      <div class="nav-right">
+        <span class="user-chip" id="nav-user-name"></span>
+        <button id="logout-btn" class="btn btn-outline btn-sm">Logout</button>
+      </div>
+    </div>
+  </nav>
+
+  <main class="app-content">
+    <div id="alert-box"></div>
+
+    <div class="card mb-4">
+      <div class="card-header">
+        <h2>SMTP Configuration</h2>
+      </div>
+      <div class="card-body">
+
+        <!-- Presets -->
+        <p class="text-sm text-muted mb-4">Choose a preset to auto-fill the server settings, then enter your credentials.</p>
+
+        <div class="preset-grid">
+          <!-- Gmail -->
+          <button class="preset-btn" onclick="applyPreset('gmail')">
+            <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+              <path fill="#EA4335" d="M24 5.457v13.909c0 .904-.732 1.636-1.636 1.636h-3.819V11.73L12 16.64l-6.545-4.91v9.273H1.636A1.636 1.636 0 0 1 0 19.366V5.457c0-2.023 2.309-3.178 3.927-1.964L5.455 4.64 12 9.548l6.545-4.909 1.528-1.145C21.69 2.28 24 3.434 24 5.457z"/>
+            </svg>
+            Gmail
+          </button>
+
+          <!-- Outlook -->
+          <button class="preset-btn" onclick="applyPreset('outlook')">
+            <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+              <path fill="#0078D4" d="M7.88 12.04q0 .45-.11.87-.1.41-.33.74-.22.33-.58.52-.37.2-.87.2t-.85-.2q-.35-.21-.57-.55-.22-.33-.33-.75-.1-.42-.1-.86t.1-.87q.1-.43.34-.76.22-.34.59-.54.36-.2.87-.2t.86.2q.35.21.57.55.22.34.31.77.1.43.1.88zM24 12v9.38q0 .46-.33.8-.33.32-.8.32H7.13q-.46 0-.8-.33-.32-.33-.32-.8V18H1q-.41 0-.7-.3-.3-.29-.3-.7V7q0-.41.3-.7Q.58 6 1 6h6.5V2.55q0-.44.3-.75.3-.3.75-.3h12.9q.44 0 .75.3.3.3.3.75V10.85l1.24.72q.07.04.1.09.03.04.06.09z"/>
+            </svg>
+            Outlook
+          </button>
+
+          <!-- Yahoo -->
+          <button class="preset-btn" onclick="applyPreset('yahoo')">
+            <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+              <path fill="#6001D2" d="M0 0h24v24H0z" fill="none"/><path fill="#6001D2" d="M21.94 7.12l-4.86 11.18-2.1-4.63 2.7-6.55H24zm-8.43 0H16l-4 9.31-4-9.31h2.49l1.54 3.94zm-6.46 9.93c0 1.49-1.21 2.7-2.7 2.7A2.703 2.703 0 0 1 1.64 17c0-1.49 1.21-2.7 2.71-2.7 1.49 0 2.7 1.21 2.7 2.75z"/>
+            </svg>
+            Yahoo
+          </button>
+
+          <!-- SendGrid -->
+          <button class="preset-btn" onclick="applyPreset('sendgrid')">
+            <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+              <path fill="#1A82E2" d="M8 0H0v8h8V0zm8 8H8v8h8V8zm8-8h-8v8h8V0zM8 16H0v8h8v-8zm8 0h-8v8h8v-8z"/>
+            </svg>
+            SendGrid
+          </button>
+
+          <!-- Mailhog (local dev) -->
+          <button class="preset-btn" onclick="applyPreset('mailhog')">
+            <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <rect width="24" height="24" rx="4" fill="#6b7280"/>
+              <path d="M4 8l8 5 8-5M4 8h16v9H4V8z" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/>
+            </svg>
+            Mailhog
+          </button>
+        </div>
+
+        <!-- Gmail App Password help box (shown only for Gmail) -->
+        <div class="info-box hidden" id="gmail-help">
+          <strong>Gmail requires an App Password — not your regular Gmail password.</strong>
+          1. Go to <a href="https://myaccount.google.com/security" target="_blank">myaccount.google.com/security</a> and enable 2-Step Verification.<br>
+          2. Then visit <a href="https://myaccount.google.com/apppasswords" target="_blank">myaccount.google.com/apppasswords</a>, create an app, and paste the 16-character password below.
+        </div>
+
+        <div id="smtp-alert-box"></div>
+
+        <form id="smtp-form" novalidate style="max-width:480px;">
+          <div style="display:grid;grid-template-columns:1fr auto;gap:12px;">
+            <div class="form-group">
+              <label for="smtp-host">SMTP Host</label>
+              <input type="text" id="smtp-host" class="form-control" placeholder="smtp.gmail.com">
+              <div class="field-error hidden" id="smtp-host-error"></div>
+            </div>
+            <div class="form-group" style="width:110px;">
+              <label for="smtp-port">Port</label>
+              <input type="number" id="smtp-port" class="form-control" placeholder="587" min="1" max="65535">
+              <div class="field-error hidden" id="smtp-port-error"></div>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="smtp-user">Username / Email</label>
+            <input type="text" id="smtp-user" class="form-control" placeholder="you@gmail.com">
+            <div class="field-error hidden" id="smtp-user-error"></div>
+          </div>
+
+          <div class="form-group">
+            <label for="smtp-password">
+              Password / App Password
+              <span class="text-muted" style="font-weight:400;font-size:12px;" id="pwd-label-hint"></span>
+            </label>
+            <input type="password" id="smtp-password" class="form-control" placeholder="Leave blank to keep current">
+            <div class="field-error hidden" id="smtp-password-error"></div>
+          </div>
+
+          <div class="form-group">
+            <label for="smtp-from">From Address</label>
+            <input type="text" id="smtp-from" class="form-control" placeholder="no-reply@example.com">
+            <div class="field-error hidden" id="smtp-from-error"></div>
+          </div>
+
+          <div class="flex gap-2">
+            <button type="submit" class="btn btn-primary" id="save-btn">Save Settings</button>
+            <button type="button" class="btn btn-outline" id="test-btn">Send Test Email</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Current config display -->
+    <div class="card" id="current-config-card">
+      <div class="card-header">
+        <h2>Current Configuration</h2>
+      </div>
+      <div class="card-body" id="current-config-body">
+        <p class="text-muted">Loading...</p>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- Test Email Modal -->
+<div class="modal-backdrop hidden" id="test-modal">
+  <div class="modal" style="max-width:380px;">
+    <div class="modal-header">
+      <h3>Send Test Email</h3>
+      <button class="modal-close" id="test-modal-close">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div id="test-alert-box"></div>
+      <div class="form-group">
+        <label for="test-email">Recipient Email</label>
+        <input type="email" id="test-email" class="form-control" placeholder="you@example.com">
+        <div class="field-error hidden" id="test-email-error"></div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" id="test-cancel">Cancel</button>
+      <button class="btn btn-primary" id="test-send-btn">Send</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  /* ---- Nav ---- */
+  const cachedUser = auth.getUser();
+  if (cachedUser) document.getElementById('nav-user-name').textContent = cachedUser.name;
+
+  document.getElementById('logout-btn').addEventListener('click', async function() {
+    this.disabled = true;
+    await api.logout();
+    auth.clear();
+    window.location.replace('/login.html');
+  });
+
+  /* ---- Presets ---- */
+  const PRESETS = {
+    gmail: {
+      host: 'smtp.gmail.com',
+      port: 587,
+      hint: '(Gmail App Password required)',
+      showHelp: true,
+    },
+    outlook: {
+      host: 'smtp-mail.outlook.com',
+      port: 587,
+      hint: '(Microsoft account password)',
+      showHelp: false,
+    },
+    yahoo: {
+      host: 'smtp.mail.yahoo.com',
+      port: 587,
+      hint: '(Yahoo App Password required)',
+      showHelp: false,
+    },
+    sendgrid: {
+      host: 'smtp.sendgrid.net',
+      port: 587,
+      userPlaceholder: 'apikey',
+      hint: '(use "apikey" as username, your API key as password)',
+      showHelp: false,
+    },
+    mailhog: {
+      host: '127.0.0.1',
+      port: 1025,
+      hint: '(local dev — no auth needed)',
+      showHelp: false,
+    },
+  };
+
+  function applyPreset(name) {
+    const p = PRESETS[name];
+    if (!p) return;
+
+    document.getElementById('smtp-host').value = p.host;
+    document.getElementById('smtp-port').value = p.port;
+
+    if (p.userPlaceholder) {
+      document.getElementById('smtp-user').value = p.userPlaceholder;
+    }
+
+    document.getElementById('pwd-label-hint').textContent = p.hint || '';
+
+    const helpBox = document.getElementById('gmail-help');
+    if (p.showHelp) {
+      helpBox.classList.remove('hidden');
+    } else {
+      helpBox.classList.add('hidden');
+    }
+
+    // Auto-fill from if user field has a value
+    syncFrom();
+    document.getElementById('smtp-user').focus();
+  }
+
+  document.getElementById('smtp-user').addEventListener('input', syncFrom);
+
+  function syncFrom() {
+    const user = document.getElementById('smtp-user').value.trim();
+    const from = document.getElementById('smtp-from');
+    if (!from.value || from.value === from.dataset.synced) {
+      from.value = user;
+      from.dataset.synced = user;
+    }
+  }
+
+  /* ---- Load current config ---- */
+  async function loadCurrentConfig() {
+    const result = await api.getSmtpSettings();
+    const body   = document.getElementById('current-config-body');
+
+    if (!result || !result.ok || !result.data) {
+      body.innerHTML = '<p class="text-muted">No SMTP settings saved in database. Falling back to <code>.env</code> values.</p>';
+      return;
+    }
+
+    const d = result.data.data ?? result.data;
+    if (!d || !d.host) {
+      body.innerHTML = '<p class="text-muted">No SMTP settings saved in database. Falling back to <code>.env</code> values.</p>';
+      return;
+    }
+
+    // Pre-fill form with current values
+    document.getElementById('smtp-host').value = d.host || '';
+    document.getElementById('smtp-port').value = d.port || '';
+    document.getElementById('smtp-user').value = d.user || '';
+    document.getElementById('smtp-from').value = d.from || '';
+
+    body.innerHTML =
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px 32px;">' +
+        '<div><div class="text-sm text-muted">Host</div><div class="font-semibold mt-1">' + escHtml(d.host) + '</div></div>' +
+        '<div><div class="text-sm text-muted">Port</div><div class="font-semibold mt-1">' + escHtml(String(d.port)) + '</div></div>' +
+        '<div><div class="text-sm text-muted">Username</div><div class="font-semibold mt-1">' + escHtml(d.user || '--') + '</div></div>' +
+        '<div><div class="text-sm text-muted">From</div><div class="font-semibold mt-1">' + escHtml(d.from || '--') + '</div></div>' +
+        '<div><div class="text-sm text-muted">Password</div><div class="font-semibold mt-1">••••••••</div></div>' +
+      '</div>';
+  }
+
+  /* ---- Save form ---- */
+  const form    = document.getElementById('smtp-form');
+  const saveBtn = document.getElementById('save-btn');
+  const alertBox = document.getElementById('smtp-alert-box');
+
+  form.addEventListener('submit', async function(e) {
+    e.preventDefault();
+    clearAlert(alertBox);
+    clearFormErrors();
+
+    const host     = document.getElementById('smtp-host').value.trim();
+    const port     = parseInt(document.getElementById('smtp-port').value, 10);
+    const user     = document.getElementById('smtp-user').value.trim();
+    const password = document.getElementById('smtp-password').value;
+    const from     = document.getElementById('smtp-from').value.trim();
+
+    const body = { host, port, user, from };
+    if (password) body.password = password;
+
+    setLoading(saveBtn, true);
+    const result = await api.saveSmtpSettings(body);
+    setLoading(saveBtn, false);
+
+    if (!result || !result.ok) {
+      const d = result && result.data;
+      if (result && result.status === 422 && d && d.errors) {
+        applyFormErrors(d.errors);
+      } else {
+        showAlert(alertBox, 'error', (d && d.message) || 'Failed to save settings.');
+      }
+      return;
+    }
+
+    showAlert(alertBox, 'success', 'SMTP settings saved successfully.');
+    document.getElementById('smtp-password').value = '';
+    loadCurrentConfig();
+  });
+
+  /* ---- Test Email ---- */
+  document.getElementById('test-btn').addEventListener('click', function() {
+    clearAlert(document.getElementById('test-alert-box'));
+    document.getElementById('test-email').value = '';
+    document.getElementById('test-email').classList.remove('is-error');
+    document.getElementById('test-email-error').classList.add('hidden');
+    document.getElementById('test-modal').classList.remove('hidden');
+  });
+
+  document.getElementById('test-modal-close').addEventListener('click', closeTestModal);
+  document.getElementById('test-cancel').addEventListener('click', closeTestModal);
+
+  function closeTestModal() {
+    document.getElementById('test-modal').classList.add('hidden');
+  }
+
+  document.getElementById('test-send-btn').addEventListener('click', async function() {
+    const to = document.getElementById('test-email').value.trim();
+    const errEl = document.getElementById('test-email-error');
+    const testAlertBox = document.getElementById('test-alert-box');
+
+    clearAlert(testAlertBox);
+    document.getElementById('test-email').classList.remove('is-error');
+    errEl.classList.add('hidden');
+
+    if (!to || !to.includes('@')) {
+      document.getElementById('test-email').classList.add('is-error');
+      errEl.textContent = 'Enter a valid email address';
+      errEl.classList.remove('hidden');
+      return;
+    }
+
+    setLoading(this, true);
+    const result = await api.testSmtp({ to });
+    setLoading(this, false);
+
+    if (!result || !result.ok) {
+      const d = result && result.data;
+      showAlert(testAlertBox, 'error', (d && d.message) || 'Test email failed. Check your SMTP settings.');
+      return;
+    }
+
+    showAlert(testAlertBox, 'success', 'Test email sent! Check your inbox.');
+  });
+
+  /* ---- Error helpers ---- */
+  function clearFormErrors() {
+    form.querySelectorAll('.field-error').forEach(function(el) {
+      el.textContent = '';
+      el.classList.add('hidden');
+    });
+    form.querySelectorAll('.form-control').forEach(function(el) {
+      el.classList.remove('is-error');
+    });
+  }
+
+  function applyFormErrors(errors) {
+    const fieldMap = { host: 'smtp-host', port: 'smtp-port', user: 'smtp-user', password: 'smtp-password', from: 'smtp-from' };
+    for (const field in errors) {
+      const inputId = fieldMap[field] || field;
+      const input   = document.getElementById(inputId);
+      const errEl   = document.getElementById(inputId + '-error');
+      if (input)  input.classList.add('is-error');
+      if (errEl) { errEl.textContent = errors[field][0]; errEl.classList.remove('hidden'); }
+    }
+  }
+
+  /* ---- Init ---- */
+  loadCurrentConfig();
+</script>
+</body>
+</html>

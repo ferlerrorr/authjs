@@ -1,0 +1,13 @@
+{
+  "name": "authjs-ui",
+  "version": "1.0.0",
+  "description": "Simple frontend UI for the AuthJS backend API",
+  "private": true,
+  "scripts": {
+    "dev": "serve . -p 3001 -s",
+    "start": "serve . -p 3001 -s"
+  },
+  "dependencies": {
+    "serve": "^14.2.4"
+  }
+}
